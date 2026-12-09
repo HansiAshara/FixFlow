@@ -94,6 +94,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserProvider, CurrentUserProvider>();
 builder.Services.AddScoped<ITokenService, JwtTokenService>();
 builder.Services.AddSingleton<IRefreshTokenGenerator, RefreshTokenGenerator>();
+builder.Services.AddSingleton<IRefreshTokenHasher, RefreshTokenHasher>();
 
 // MassTransit with RabbitMQ
 builder.Services.AddMassTransit(x =>
