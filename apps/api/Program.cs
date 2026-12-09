@@ -7,6 +7,7 @@ using FixFlow.Api.Modules.Administration.Endpoints;
 using FixFlow.Api.Modules.Identity.Application;
 using FixFlow.Api.Modules.Identity.Domain;
 using FixFlow.Api.Modules.Identity.Endpoints;
+using FixFlow.Api.Modules.Identity.Infrastructure.Security;
 using FixFlow.Api.Modules.Issues.Application.CreateIssue;
 using FixFlow.Api.Modules.Issues.Endpoints;
 using FixFlow.Api.Modules.Matching.Endpoints;
@@ -92,6 +93,7 @@ builder.Services.AddAuthorizationBuilder()
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserProvider, CurrentUserProvider>();
 builder.Services.AddScoped<ITokenService, JwtTokenService>();
+builder.Services.AddSingleton<IRefreshTokenGenerator, RefreshTokenGenerator>();
 
 // MassTransit with RabbitMQ
 builder.Services.AddMassTransit(x =>
