@@ -11,6 +11,34 @@ jobs:
     name: Backend Build & Tests (.NET 9)
     runs-on: ubuntu-latest
 
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: fixflow_db
+          POSTGRES_USER: fixflow_app
+          POSTGRES_PASSWORD: fixflow_local_dev_password_change_in_prod
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fixflow_app -d fixflow_db"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      rabbitmq:
+        image: rabbitmq:3.13-alpine
+        env:
+          RABBITMQ_DEFAULT_USER: fixflow_mq
+          RABBITMQ_DEFAULT_PASS: fixflow_mq_local_password
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q check_port_connectivity"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -27,6 +55,12 @@ jobs:
         run: dotnet build FixFlow.sln --no-restore --configuration Release
 
       - name: Run Backend Tests (Unit, Integration, Architecture)
+        env:
+          ConnectionStrings__DefaultConnection: Host=localhost;Port=5432;Database=fixflow_db;Username=fixflow_app;Password=fixflow_local_dev_password_change_in_prod
+          RabbitMq__Host: localhost
+          RabbitMq__Port: 5672
+          RabbitMq__Username: fixflow_mq
+          RabbitMq__Password: fixflow_mq_local_password
         run: dotnet test FixFlow.sln --no-build --configuration Release --verbosity normal
 
   frontend-ci:
