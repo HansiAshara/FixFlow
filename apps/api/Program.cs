@@ -1,3 +1,5 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 using System.Text;
 using FixFlow.Api.Common.Exceptions;
 using FixFlow.Api.Common.Middleware;
@@ -90,6 +92,49 @@ builder.Services
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtOptions.SecretKey)),
             ClockSkew = TimeSpan.FromMinutes(1)
         };
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var principal = context.Principal;
+                var subject = principal?.FindFirstValue(ClaimTypes.NameIdentifier)
+                    ?? principal?.FindFirstValue(JwtRegisteredClaimNames.Sub);
+
+                if (!Guid.TryParse(subject, out var userId) || userId == Guid.Empty)
+                {
+                    context.Fail("Invalid token subject.");
+                    return;
+                }
+
+                var tokenSecurityStamp = principal?.FindFirstValue(AppClaimTypes.SecurityStamp);
+
+                try
+                {
+                    var validator = context.HttpContext.RequestServices.GetRequiredService<IJwtUserValidator>();
+                    var result = await validator.ValidateAsync(
+                        userId,
+                        tokenSecurityStamp,
+                        context.HttpContext.RequestAborted);
+
+                    if (!result.IsValid)
+                    {
+                        context.Fail("Token is no longer valid.");
+                    }
+                }
+                catch (OperationCanceledException) when (context.HttpContext.RequestAborted.IsCancellationRequested)
+                {
+                    context.Fail("Authentication request was cancelled.");
+                }
+                catch (Exception ex)
+                {
+                    var logger = context.HttpContext.RequestServices
+                        .GetRequiredService<ILoggerFactory>()
+                        .CreateLogger("FixFlow.Api.JwtValidation");
+                    logger.LogWarning(ex, "Failed closed during runtime JWT validation for user {UserId}.", userId);
+                    context.Fail("Unable to validate authentication state.");
+                }
+            }
+        };
     });
 
 builder.Services.AddAuthorizationBuilder()
@@ -100,6 +145,7 @@ builder.Services.AddAuthorizationBuilder()
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserProvider, CurrentUserProvider>();
 builder.Services.AddScoped<ITokenService, JwtTokenService>();
+builder.Services.AddScoped<IJwtUserValidator, JwtUserValidator>();
 builder.Services.AddSingleton<IRefreshTokenGenerator, RefreshTokenGenerator>();
 builder.Services.AddSingleton<IRefreshTokenHasher, RefreshTokenHasher>();
 
