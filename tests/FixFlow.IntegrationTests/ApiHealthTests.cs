@@ -5,11 +5,11 @@ using Xunit;
 
 namespace FixFlow.IntegrationTests;
 
-public class ApiHealthTests : IClassFixture<WebApplicationFactory<Program>>
+public class ApiHealthTests : IClassFixture<FixFlowWebApplicationFactory>
 {
     private readonly HttpClient _client;
 
-    public ApiHealthTests(WebApplicationFactory<Program> factory)
+    public ApiHealthTests(FixFlowWebApplicationFactory factory)
     {
         _client = factory.CreateClient();
     }
