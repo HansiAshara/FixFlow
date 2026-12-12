@@ -1,5 +1,6 @@
 using FixFlow.Api.Modules.Administration.Domain;
 using FixFlow.Api.Modules.Identity.Domain;
+using FixFlow.Api.Modules.Identity.Infrastructure.Persistence;
 using FixFlow.Api.Modules.Issues.Domain;
 using FixFlow.Api.Modules.Notifications.Domain;
 using FixFlow.Api.Modules.Performance.Domain;
@@ -22,10 +23,14 @@ public class FixFlowDbContext(DbContextOptions<FixFlowDbContext> options)
     public DbSet<TechnicianPerformance> TechnicianPerformances => Set<TechnicianPerformance>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<AdminAuditLog> AdminAuditLogs => Set<AdminAuditLog>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+
+        // Identity module configuration
+        builder.ApplyConfiguration(new RefreshTokenConfiguration());
 
         // Issues module configuration
         builder.Entity<Issue>(b =>
