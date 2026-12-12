@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using FixFlow.Api.Common.Security;
 using FixFlow.Api.Modules.Identity.Domain;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
@@ -30,6 +31,11 @@ public class JwtTokenService(IOptions<JwtOptions> jwtOptions) : ITokenService
 
     public string GenerateAccessToken(ApplicationUser user, IEnumerable<string> roles)
     {
+        if (string.IsNullOrWhiteSpace(user.SecurityStamp))
+        {
+            throw new InvalidOperationException("Cannot generate an access token for a user without a security stamp.");
+        }
+
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwtOptions.SecretKey));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
@@ -38,7 +44,8 @@ public class JwtTokenService(IOptions<JwtOptions> jwtOptions) : ITokenService
             new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
             new(JwtRegisteredClaimNames.Email, user.Email ?? string.Empty),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
-            new("fullName", user.FullName)
+            new("fullName", user.FullName),
+            new(AppClaimTypes.SecurityStamp, user.SecurityStamp)
         };
 
         foreach (var role in roles)
