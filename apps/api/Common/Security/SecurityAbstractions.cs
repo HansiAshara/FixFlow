@@ -16,6 +16,11 @@ public static class AppPolicies
     public const string RequireAdmin = "RequireAdmin";
 }
 
+public static class AppClaimTypes
+{
+    public const string SecurityStamp = "security_stamp";
+}
+
 public interface ICurrentUserProvider
 {
     Guid? UserId { get; }
