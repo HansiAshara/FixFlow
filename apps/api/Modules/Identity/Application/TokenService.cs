@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using FixFlow.Api.Modules.Identity.Domain;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
 namespace FixFlow.Api.Modules.Identity.Application;
@@ -23,16 +24,13 @@ public interface ITokenService
     string GenerateAccessToken(ApplicationUser user, IEnumerable<string> roles);
 }
 
-public class JwtTokenService(IConfiguration configuration) : ITokenService
+public class JwtTokenService(IOptions<JwtOptions> jwtOptions) : ITokenService
 {
+    private readonly JwtOptions _jwtOptions = jwtOptions.Value;
+
     public string GenerateAccessToken(ApplicationUser user, IEnumerable<string> roles)
     {
-        var secretKey = configuration["Jwt:SecretKey"] ?? "FixFlow_Super_Secure_Local_Development_Key_At_Least_32_Bytes_Long_2026!";
-        var issuer = configuration["Jwt:Issuer"] ?? "FixFlow.Api";
-        var audience = configuration["Jwt:Audience"] ?? "FixFlow.Web";
-        var expiryMinutes = int.TryParse(configuration["Jwt:ExpiryMinutes"], out var exp) ? exp : 60;
-
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey));
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwtOptions.SecretKey));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
         var claims = new List<Claim>
@@ -51,9 +49,9 @@ public class JwtTokenService(IConfiguration configuration) : ITokenService
         var tokenDescriptor = new SecurityTokenDescriptor
         {
             Subject = new ClaimsIdentity(claims),
-            Expires = DateTime.UtcNow.AddMinutes(expiryMinutes),
-            Issuer = issuer,
-            Audience = audience,
+            Expires = DateTime.UtcNow.AddMinutes(_jwtOptions.ExpiryMinutes),
+            Issuer = _jwtOptions.Issuer,
+            Audience = _jwtOptions.Audience,
             SigningCredentials = credentials
         };
 
