@@ -208,7 +208,8 @@ public class JwtOptionsValidatorTests
             Id = Guid.NewGuid(),
             Email = "customer@fixflow.test",
             UserName = "customer@fixflow.test",
-            FullName = "Test Customer"
+            FullName = "Test Customer",
+            SecurityStamp = Guid.NewGuid().ToString("N")
         };
 
         var tokenString = tokenService.GenerateAccessToken(user, ["USER"]);
