@@ -189,7 +189,37 @@ Refresh token hashing is abstracted via `IRefreshTokenHasher` (`apps/api/Modules
 
 ---
 
-## 8. Migration History
+## 8. Runtime JWT Validation & Security-Stamp Enforcement
+
+Access tokens signed by `JwtTokenService` embed the user's ASP.NET Core Identity `SecurityStamp` under the `AppClaimTypes.SecurityStamp` (`"security_stamp"`) claim. Token issuance rejects any `ApplicationUser` with a missing or whitespace `SecurityStamp`.
+
+### Purpose of the `security_stamp` Claim
+
+- `SecurityStamp` is an opaque random identifier managed by ASP.NET Core Identity (`UserManager`) that rotates automatically on security-sensitive account mutations such as password changes, password resets, role updates, or explicit stamp invalidation (`UpdateSecurityStampAsync`).
+- Embedding `security_stamp` inside each JWT binds the token to the user's current security epoch rather than relying solely on token expiration.
+
+### Runtime Validation Flow (`OnTokenValidated`)
+
+1. Standard `JwtBearerHandler` cryptographic signature, issuer, audience, and lifetime checks execute first.
+2. Once signature and lifetime pass, `JwtBearerEvents.OnTokenValidated` extracts the user ID (`NameIdentifier` / `sub`) and `security_stamp` claim from `context.Principal`.
+3. A scoped `IJwtUserValidator` (`JwtUserValidator`) is resolved from `context.HttpContext.RequestServices` and performs a lightweight `AsNoTracking()` projection of `{ IsActive, SecurityStamp }` from `FixFlowDbContext.Users` (`AspNetUsers`).
+4. The request is rejected (`context.Fail(...)` → `401 Unauthorized`) if:
+   - The user ID is missing or not a valid `Guid`.
+   - The `security_stamp` claim is missing or whitespace.
+   - The user no longer exists in PostgreSQL.
+   - `IsActive` is `false` (suspended/deactivated account).
+   - The database `SecurityStamp` is missing or does not match the token's `security_stamp` (ordinal comparison).
+   - Database lookup fails or is cancelled (fail-closed behavior without leaking internal errors).
+
+### Account Deactivation, Stamp Changes & Deployment Rollout
+
+- **Account Deactivation:** Setting `ApplicationUser.IsActive = false` invalidates all active JWT access tokens immediately on the user's next API request, not only at login.
+- **Security-Stamp Rotation:** Any operation that rotates `SecurityStamp` immediately invalidates previously issued access tokens.
+- **Post-Deployment Token Invalidation:** JWTs issued prior to this enforcement lack the `security_stamp` claim and are rejected with `401 Unauthorized`; existing users must sign in again to obtain tokens containing `security_stamp`.
+
+---
+
+## 9. Migration History
 
 | Migration | Timestamp | Description |
 | :--- | :--- | :--- |
