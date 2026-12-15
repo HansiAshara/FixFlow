@@ -9,6 +9,7 @@ using FixFlow.Api.Modules.Administration.Endpoints;
 using FixFlow.Api.Modules.Identity.Application;
 using FixFlow.Api.Modules.Identity.Domain;
 using FixFlow.Api.Modules.Identity.Endpoints;
+using FixFlow.Api.Modules.Identity.Infrastructure.Persistence;
 using FixFlow.Api.Modules.Identity.Infrastructure.Security;
 using FixFlow.Api.Modules.Issues.Application.CreateIssue;
 using FixFlow.Api.Modules.Issues.Endpoints;
@@ -147,6 +148,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserProvider, CurrentUserProvider>();
 builder.Services.AddScoped<ITokenService, JwtTokenService>();
 builder.Services.AddScoped<IJwtUserValidator, JwtUserValidator>();
+builder.Services.AddScoped<IRefreshTokenStore, RefreshTokenStore>();
 builder.Services.AddSingleton<IRefreshTokenGenerator, RefreshTokenGenerator>();
 builder.Services.AddSingleton<IRefreshTokenHasher, RefreshTokenHasher>();
 
