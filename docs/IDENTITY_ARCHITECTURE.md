@@ -211,6 +211,13 @@ Access tokens signed by `JwtTokenService` embed the user's ASP.NET Core Identity
    - The database `SecurityStamp` is missing or does not match the token's `security_stamp` (ordinal comparison).
    - Database lookup fails or is cancelled (fail-closed behavior without leaking internal errors).
 
+### Bearer Pipeline Hardening & Claim Resolution
+
+- **HS256 Algorithm Pinning:** `TokenValidationParameters.ValidAlgorithms` explicitly restricts accepted JWT signing algorithms to `[SecurityAlgorithms.HmacSha256]`, rejecting other symmetric or asymmetric algorithms (such as `HS512`) even if signed with the same key.
+- **No Bearer Token Caching (`SaveToken = false`):** Raw bearer tokens are not retained inside `AuthenticationProperties` after request authentication.
+- **Environment-Aware `RequireHttpsMetadata`:** Configured as `!builder.Environment.IsDevelopment()` so non-development environments enforce HTTPS metadata retrieval if discovery metadata is used, while local development retains HTTP flexibility.
+- **Email Claim Resolution Fallback:** `CurrentUserProvider.Email` resolves `ClaimTypes.Email` with a fallback to the standard JWT `"email"` claim, matching the `"sub"` fallback used for `UserId` without disabling `MapInboundClaims`.
+
 ### Account Deactivation, Stamp Changes & Deployment Rollout
 
 - **Account Deactivation:** Setting `ApplicationUser.IsActive = false` invalidates all active JWT access tokens immediately on the user's next API request, not only at login.
