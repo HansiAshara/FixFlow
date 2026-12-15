@@ -24,7 +24,175 @@ The `RefreshToken` entity resides at `apps/api/Modules/Identity/Domain/RefreshTo
 
 ```csharp
 namespace FixFlow.Api.Modules.Identity.Domain;
+# FixFlow – Task 1.2.4.1: Implement Refresh Token Persistence
 
+Act as a senior .NET backend engineer implementing the refresh-token persistence layer in FixFlow.
+
+## Objective
+
+Implement a small, maintainable persistence abstraction for the existing `RefreshToken` domain entity using EF Core and the existing `FixFlowDbContext`.
+
+The architecture inspection is complete. Follow its findings and existing project conventions.
+
+## 1. Create IRefreshTokenStore
+
+Create:
+
+`apps/api/Modules/Identity/Application/IRefreshTokenStore.cs`
+
+Define these methods:
+
+```csharp
+Task AddAsync(
+    RefreshToken refreshToken,
+    CancellationToken cancellationToken = default);
+
+Task<RefreshToken?> GetByHashAsync(
+    string tokenHash,
+    CancellationToken cancellationToken = default);
+
+Task SaveChangesAsync(
+    CancellationToken cancellationToken = default);
+```
+
+Use the appropriate namespace and imports.
+
+The interface belongs to the Application layer and must not depend on EF Core types.
+
+## 2. Implement RefreshTokenStore
+
+Create:
+
+`apps/api/Modules/Identity/Infrastructure/Persistence/RefreshTokenStore.cs`
+
+Requirements:
+
+- Implement `IRefreshTokenStore`.
+- Inject `FixFlowDbContext`.
+- Use `FixFlowDbContext.RefreshTokens`.
+- `AddAsync` should add the entity to the DbContext without independently saving changes.
+- `GetByHashAsync` should retrieve by `TokenHash` and return a tracked entity.
+- `SaveChangesAsync` should delegate to the DbContext.
+- Pass cancellation tokens through to EF Core operations.
+- Follow existing naming, namespace and coding conventions.
+
+Do not introduce a generic repository or additional abstraction.
+
+## 3. Register Dependency Injection
+
+Modify:
+
+`apps/api/Program.cs`
+
+Register:
+
+```csharp
+builder.Services.AddScoped<IRefreshTokenStore, RefreshTokenStore>();
+```
+
+Place it in the appropriate Identity service-registration section.
+
+Ensure there are no duplicate registrations.
+
+## 4. Integration Tests
+
+Create:
+
+`tests/FixFlow.IntegrationTests/Identity/RefreshTokenPersistenceTests.cs`
+
+Follow the existing `FixFlowWebApplicationFactory` and integration-test conventions.
+
+Use PostgreSQL and the existing test database setup.
+
+Cover these behaviours:
+
+1. **Persistence and retrieval**
+   - Create a valid test user.
+   - Create a refresh token using `RefreshToken.Create(...)`.
+   - Persist it using `AddAsync` and `SaveChangesAsync`.
+   - Retrieve it using `GetByHashAsync`.
+   - Verify the stored token hash, user ID and expiry.
+
+2. **Domain update persistence**
+   - Retrieve a tracked refresh token.
+   - Call its domain `Revoke(...)` method.
+   - Call `SaveChangesAsync`.
+   - Verify the revocation timestamp, reason and updated timestamp are persisted.
+
+3. **Unique token hash constraint**
+   - Attempt to persist two refresh-token records with the same token hash.
+   - Verify that the database unique constraint rejects the duplicate.
+
+4. **User relationship**
+   - Verify that a refresh token cannot reference a nonexistent user.
+   - Verify that deleting a user cascades to their associated refresh-token records, if consistent with the existing test setup.
+
+Use isolated test data and clean up appropriately.
+
+Do not create tests that depend on a running external production database.
+
+## 5. Documentation
+
+Update:
+
+`docs/IDENTITY_ARCHITECTURE.md`
+
+Document:
+
+- The purpose of `IRefreshTokenStore`.
+- The Infrastructure implementation.
+- How refresh-token hashes are persisted and retrieved.
+- Why raw refresh tokens are not stored in the database.
+- How tracked entities allow domain revocation changes to be persisted.
+
+## Strict Scope Restrictions
+
+This task is ONLY for refresh-token persistence.
+
+Do not:
+
+- Modify `AuthEndpoints.cs`.
+- Change `AuthResponse`.
+- Implement refresh-token issuance.
+- Implement refresh endpoints.
+- Implement token rotation.
+- Implement token reuse detection.
+- Implement logout or revocation endpoints.
+- Add `RevokeAllActiveForUserAsync`.
+- Change database entities, configurations or migrations.
+- Change JWT validation or token-generation logic.
+- Modify unrelated modules.
+- Upgrade .NET.
+
+Reuse the existing `RefreshToken`, `IRefreshTokenGenerator`, `IRefreshTokenHasher` and `FixFlowDbContext` implementations.
+
+Follow AGENTS.md and existing project conventions.
+
+## Verification
+
+Run:
+
+1. Release solution build.
+2. Unit tests.
+3. Architecture tests.
+4. Refresh-token persistence integration tests, if PostgreSQL is available.
+5. Formatting verification.
+
+Clearly distinguish integration tests that actually executed from tests that only compiled.
+
+## Final Report
+
+Provide:
+
+1. Files created and modified.
+2. Explanation of the store interface and implementation.
+3. Dependency injection registration.
+4. Integration tests and their results.
+5. Build, unit, architecture and formatting results.
+6. Any remaining concerns.
+7. Confirmation that no unrelated tasks were implemented.
+
+Stop after Task 1.2.4.1. Do not proceed to refresh-token issuance or any subsequent task.
 public class RefreshToken : Entity<Guid>
 {
     public Guid UserId { get; private set; }
@@ -232,7 +400,26 @@ Access tokens signed by `JwtTokenService` embed the user's ASP.NET Core Identity
 
 ---
 
-## 9. Migration History
+## 9. Refresh Token Persistence Store
+
+Refresh-token persistence is abstracted via `IRefreshTokenStore` (`apps/api/Modules/Identity/Application/IRefreshTokenStore.cs`) and implemented by `RefreshTokenStore` (`apps/api/Modules/Identity/Infrastructure/Persistence/RefreshTokenStore.cs`).
+
+### Responsibilities & Separation
+
+- **`IRefreshTokenStore`**: Application-layer persistence contract (`AddAsync`, `GetByHashAsync`, `SaveChangesAsync`) with zero EF Core dependencies.
+- **`RefreshTokenStore`**: Scoped Infrastructure implementation delegating to `FixFlowDbContext.RefreshTokens`.
+  - `AddAsync` stages a new `RefreshToken` entity in the `DbContext` without calling `SaveChangesAsync` prematurely.
+  - `GetByHashAsync` queries `refresh_tokens` by `TokenHash` and returns a tracked entity.
+  - `SaveChangesAsync` persists staged inserts and domain updates to PostgreSQL.
+
+### Hash-Only Persistence & Tracked Domain Updates
+
+- Raw opaque refresh tokens generated by `IRefreshTokenGenerator` are never passed to or persisted by `IRefreshTokenStore`. Callers must hash raw tokens via `IRefreshTokenHasher` before creating `RefreshToken` entities or calling `GetByHashAsync`.
+- Because `GetByHashAsync` returns an EF Core tracked entity, invoking domain state transitions (`RefreshToken.Revoke(...)` or `Rotate(...)`) followed by `SaveChangesAsync()` automatically persists `RevokedAtUtc`, `ReasonRevoked`, `ReplacedByTokenHash`, and `UpdatedAtUtc` while preserving domain encapsulation.
+
+---
+
+## 10. Migration History
 
 | Migration | Timestamp | Description |
 | :--- | :--- | :--- |
