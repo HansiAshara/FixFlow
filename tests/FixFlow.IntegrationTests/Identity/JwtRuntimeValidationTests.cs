@@ -42,8 +42,8 @@ public class JwtRuntimeValidationTests(FixFlowWebApplicationFactory factory)
         roleResult.Succeeded.Should().BeTrue();
 
         var roles = await userManager.GetRolesAsync(user);
-        var token = tokenService.GenerateAccessToken(user, roles);
-        return (user, token);
+        var tokenResult = tokenService.GenerateAccessToken(user, roles);
+        return (user, tokenResult.AccessToken);
     }
 
     private HttpClient CreateAuthorizedClient(string token)
@@ -203,6 +203,49 @@ public class JwtRuntimeValidationTests(FixFlowWebApplicationFactory factory)
         var response = await client.GetAsync("/api/auth/me");
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task RegisterAndLogin_WithConfigured15MinuteExpiry_ReturnExpiresAtUtcMatchingJwtValidTo()
+    {
+        using var customFactory = factory.WithWebHostBuilder(builder =>
+            builder.UseSetting("Jwt:ExpiryMinutes", "15"));
+        using var client = customFactory.CreateClient();
+
+        var email = $"expiry-test-{Guid.NewGuid():N}@fixflow.test";
+        const string password = "FixFlowPassword123!";
+        const string fullName = "Expiry Consistency User";
+
+        var beforeRegisterUtc = DateTime.UtcNow;
+        var registerResponse = await client.PostAsJsonAsync(
+            "/api/auth/register",
+            new RegisterRequest(email, password, fullName));
+        var afterRegisterUtc = DateTime.UtcNow;
+
+        registerResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        var registerAuth = await registerResponse.Content.ReadFromJsonAsync<AuthResponse>();
+        Assert.NotNull(registerAuth);
+
+        var tokenHandler = new JwtSecurityTokenHandler();
+        var registerJwt = tokenHandler.ReadJwtToken(registerAuth.AccessToken);
+        registerAuth.ExpiresAtUtc.Should().Be(registerJwt.ValidTo);
+        registerAuth.ExpiresAtUtc.Should().BeOnOrAfter(beforeRegisterUtc.AddMinutes(15).AddSeconds(-1));
+        registerAuth.ExpiresAtUtc.Should().BeOnOrBefore(afterRegisterUtc.AddMinutes(15).AddSeconds(1));
+
+        var beforeLoginUtc = DateTime.UtcNow;
+        var loginResponse = await client.PostAsJsonAsync(
+            "/api/auth/login",
+            new LoginRequest(email, password));
+        var afterLoginUtc = DateTime.UtcNow;
+
+        loginResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        var loginAuth = await loginResponse.Content.ReadFromJsonAsync<AuthResponse>();
+        Assert.NotNull(loginAuth);
+
+        var loginJwt = tokenHandler.ReadJwtToken(loginAuth.AccessToken);
+        loginAuth.ExpiresAtUtc.Should().Be(loginJwt.ValidTo);
+        loginAuth.ExpiresAtUtc.Should().BeOnOrAfter(beforeLoginUtc.AddMinutes(15).AddSeconds(-1));
+        loginAuth.ExpiresAtUtc.Should().BeOnOrBefore(afterLoginUtc.AddMinutes(15).AddSeconds(1));
     }
 
     private sealed record MeResponse(Guid UserId, string? Email, IReadOnlyList<string> Roles);
