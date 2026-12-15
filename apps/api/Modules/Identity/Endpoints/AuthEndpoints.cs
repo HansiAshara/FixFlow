@@ -50,9 +50,15 @@ public static class AuthEndpoints
             await userManager.AddToRoleAsync(user, AppRoles.User);
 
             var roles = await userManager.GetRolesAsync(user);
-            var token = tokenService.GenerateAccessToken(user, roles);
+            var tokenResult = tokenService.GenerateAccessToken(user, roles);
 
-            return Results.Ok(new AuthResponse(user.Id, user.Email, user.FullName, roles.ToList(), token, DateTime.UtcNow.AddHours(1)));
+            return Results.Ok(new AuthResponse(
+                user.Id,
+                user.Email,
+                user.FullName,
+                roles.ToList(),
+                tokenResult.AccessToken,
+                tokenResult.ExpiresAtUtc));
         });
 
         group.MapPost("/login", async (
@@ -76,9 +82,15 @@ public static class AuthEndpoints
             await userManager.UpdateAsync(user);
 
             var roles = await userManager.GetRolesAsync(user);
-            var token = tokenService.GenerateAccessToken(user, roles);
+            var tokenResult = tokenService.GenerateAccessToken(user, roles);
 
-            return Results.Ok(new AuthResponse(user.Id, user.Email ?? string.Empty, user.FullName, roles.ToList(), token, DateTime.UtcNow.AddHours(1)));
+            return Results.Ok(new AuthResponse(
+                user.Id,
+                user.Email ?? string.Empty,
+                user.FullName,
+                roles.ToList(),
+                tokenResult.AccessToken,
+                tokenResult.ExpiresAtUtc));
         });
 
         group.MapGet("/me", (ICurrentUserProvider currentUser) =>
