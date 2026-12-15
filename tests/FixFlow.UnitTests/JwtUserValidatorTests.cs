@@ -59,8 +59,8 @@ public class JwtUserValidatorTests
             SecurityStamp = expectedStamp
         };
 
-        var rawToken = tokenService.GenerateAccessToken(user, [AppRoles.User]);
-        var jwt = new JwtSecurityTokenHandler().ReadJwtToken(rawToken);
+        var tokenResult = tokenService.GenerateAccessToken(user, [AppRoles.User]);
+        var jwt = new JwtSecurityTokenHandler().ReadJwtToken(tokenResult.AccessToken);
 
         jwt.Claims.Should().Contain(c => c.Type == AppClaimTypes.SecurityStamp && c.Value == expectedStamp);
     }
