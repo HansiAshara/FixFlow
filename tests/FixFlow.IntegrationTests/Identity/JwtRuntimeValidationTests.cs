@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text;
 using FixFlow.Api.Common.Security;
@@ -55,12 +56,17 @@ public class JwtRuntimeValidationTests(FixFlowWebApplicationFactory factory)
     [Fact]
     public async Task GetMe_WithValidActiveUserToken_ReturnsOk()
     {
-        var (_, token) = await CreateUserAndTokenAsync();
+        var (user, token) = await CreateUserAndTokenAsync();
         using var client = CreateAuthorizedClient(token);
 
         var response = await client.GetAsync("/api/auth/me");
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var payload = await response.Content.ReadFromJsonAsync<MeResponse>();
+        Assert.NotNull(payload);
+        payload.UserId.Should().Be(user.Id);
+        payload.Email.Should().Be(user.Email);
+        payload.Roles.Should().Contain(AppRoles.User);
     }
 
     [Fact]
@@ -160,4 +166,44 @@ public class JwtRuntimeValidationTests(FixFlowWebApplicationFactory factory)
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
+
+    [Fact]
+    public async Task GetMe_WithHs512SignedToken_ReturnsUnauthorized()
+    {
+        var (user, _) = await CreateUserAndTokenAsync();
+
+        string hs512Token;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var jwtOptions = scope.ServiceProvider.GetRequiredService<IOptions<JwtOptions>>().Value;
+            var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtOptions.SecretKey));
+            var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha512);
+
+            var descriptor = new SecurityTokenDescriptor
+            {
+                Subject = new ClaimsIdentity(
+                [
+                    new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
+                    new Claim(JwtRegisteredClaimNames.Email, user.Email ?? string.Empty),
+                    new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+                    new Claim(AppClaimTypes.SecurityStamp, user.SecurityStamp!),
+                    new Claim(ClaimTypes.Role, AppRoles.User)
+                ]),
+                Expires = DateTime.UtcNow.AddMinutes(jwtOptions.ExpiryMinutes),
+                Issuer = jwtOptions.Issuer,
+                Audience = jwtOptions.Audience,
+                SigningCredentials = credentials
+            };
+
+            var handler = new JwtSecurityTokenHandler();
+            hs512Token = handler.WriteToken(handler.CreateToken(descriptor));
+        }
+
+        using var client = CreateAuthorizedClient(hs512Token);
+        var response = await client.GetAsync("/api/auth/me");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    private sealed record MeResponse(Guid UserId, string? Email, IReadOnlyList<string> Roles);
 }
