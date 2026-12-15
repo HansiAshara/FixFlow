@@ -211,6 +211,12 @@ Access tokens signed by `JwtTokenService` embed the user's ASP.NET Core Identity
    - The database `SecurityStamp` is missing or does not match the token's `security_stamp` (ordinal comparison).
    - Database lookup fails or is cancelled (fail-closed behavior without leaking internal errors).
 
+### Single-Source Access-Token Expiry (`AccessTokenResult`)
+
+- `ITokenService.GenerateAccessToken(ApplicationUser, IEnumerable<string>)` returns `AccessTokenResult(string AccessToken, DateTime ExpiresAtUtc)`.
+- `JwtTokenService` computes the token lifetime once from `JwtOptions.ExpiryMinutes`, builds the JWT, and reads `ExpiresAtUtc` directly from the generated token's `ValidTo` property (matching the JWT's whole-second `exp` claim precision).
+- Both `POST /api/auth/register` and `POST /api/auth/login` in `AuthEndpoints` populate `AuthResponse.AccessToken` and `AuthResponse.ExpiresAtUtc` directly from `AccessTokenResult` rather than calculating expiration independently.
+
 ### Bearer Pipeline Hardening & Claim Resolution
 
 - **HS256 Algorithm Pinning:** `TokenValidationParameters.ValidAlgorithms` explicitly restricts accepted JWT signing algorithms to `[SecurityAlgorithms.HmacSha256]`, rejecting other symmetric or asymmetric algorithms (such as `HS512`) even if signed with the same key.
