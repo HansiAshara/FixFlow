@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using FixFlow.Api.Common.Security;
 using FixFlow.Api.Modules.Identity.Application;
 using FixFlow.Api.Modules.Identity.Domain;
 using FluentAssertions;
@@ -212,11 +213,11 @@ public class JwtOptionsValidatorTests
             SecurityStamp = Guid.NewGuid().ToString("N")
         };
 
-        var tokenString = tokenService.GenerateAccessToken(user, ["USER"]);
+        var tokenResult = tokenService.GenerateAccessToken(user, ["USER"]);
 
         var handler = new JwtSecurityTokenHandler();
         var principal = handler.ValidateToken(
-            tokenString,
+            tokenResult.AccessToken,
             new TokenValidationParameters
             {
                 ValidateIssuer = true,
@@ -232,10 +233,67 @@ public class JwtOptionsValidatorTests
 
         var jwt = Assert.IsType<JwtSecurityToken>(validatedToken);
         jwt.Header.Alg.Should().Be(SecurityAlgorithms.HmacSha256);
+        tokenResult.ExpiresAtUtc.Should().Be(jwt.ValidTo);
         principal.FindFirstValue(ClaimTypes.NameIdentifier).Should().Be(user.Id.ToString());
         principal.FindFirstValue(ClaimTypes.Email).Should().Be(user.Email);
         principal.FindFirstValue("fullName").Should().Be(user.FullName);
         principal.IsInRole("USER").Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(15)]
+    [InlineData(45)]
+    [InlineData(120)]
+    public void JwtTokenService_WithCustomExpiryMinutes_ShouldMatchJwtValidToAndPreserveClaims(int expiryMinutes)
+    {
+        var options = new JwtOptions
+        {
+            SecretKey = CreateValidTestSecret(),
+            Issuer = "FixFlow.Api",
+            Audience = "FixFlow.Web",
+            ExpiryMinutes = expiryMinutes,
+            RefreshTokenExpiryDays = 7
+        };
+        var tokenService = new JwtTokenService(Options.Create(options));
+        var expectedStamp = Guid.NewGuid().ToString("N");
+        var user = new ApplicationUser
+        {
+            Id = Guid.NewGuid(),
+            Email = "expiry@fixflow.test",
+            UserName = "expiry@fixflow.test",
+            FullName = "Expiry Test User",
+            SecurityStamp = expectedStamp
+        };
+
+        var beforeUtc = DateTime.UtcNow;
+        var tokenResult = tokenService.GenerateAccessToken(user, [AppRoles.User, AppRoles.Technician]);
+        var afterUtc = DateTime.UtcNow;
+
+        var handler = new JwtSecurityTokenHandler();
+        var principal = handler.ValidateToken(
+            tokenResult.AccessToken,
+            new TokenValidationParameters
+            {
+                ValidateIssuer = true,
+                ValidIssuer = options.Issuer,
+                ValidateAudience = true,
+                ValidAudience = options.Audience,
+                ValidateLifetime = true,
+                ValidateIssuerSigningKey = true,
+                IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(options.SecretKey)),
+                ValidAlgorithms = [SecurityAlgorithms.HmacSha256]
+            },
+            out var validatedToken);
+
+        var jwt = Assert.IsType<JwtSecurityToken>(validatedToken);
+        jwt.Header.Alg.Should().Be(SecurityAlgorithms.HmacSha256);
+        tokenResult.ExpiresAtUtc.Kind.Should().Be(DateTimeKind.Utc);
+        tokenResult.ExpiresAtUtc.Should().Be(jwt.ValidTo);
+        tokenResult.ExpiresAtUtc.Should().BeOnOrAfter(beforeUtc.AddMinutes(expiryMinutes).AddSeconds(-1));
+        tokenResult.ExpiresAtUtc.Should().BeOnOrBefore(afterUtc.AddMinutes(expiryMinutes).AddSeconds(1));
+        principal.FindFirstValue(AppClaimTypes.SecurityStamp).Should().Be(expectedStamp);
+        principal.IsInRole(AppRoles.User).Should().BeTrue();
+        principal.IsInRole(AppRoles.Technician).Should().BeTrue();
     }
 
     private sealed class StubHostEnvironment(string environmentName) : IHostEnvironment
