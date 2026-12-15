@@ -43,7 +43,8 @@ public class CurrentUserProvider(IHttpContextAccessor httpContextAccessor) : ICu
         }
     }
 
-    public string? Email => User?.FindFirstValue(ClaimTypes.Email);
+    public string? Email =>
+        User?.FindFirstValue(ClaimTypes.Email) ?? User?.FindFirstValue("email");
 
     public IReadOnlyList<string> Roles =>
         User?.FindAll(ClaimTypes.Role).Select(c => c.Value).ToList() ?? [];
