@@ -8,6 +8,8 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace FixFlow.Api.Modules.Identity.Application;
 
+public record AccessTokenResult(string AccessToken, DateTime ExpiresAtUtc);
+
 public record AuthResponse(
     Guid Id,
     string Email,
@@ -22,14 +24,14 @@ public record LoginRequest(string Email, string Password);
 
 public interface ITokenService
 {
-    string GenerateAccessToken(ApplicationUser user, IEnumerable<string> roles);
+    AccessTokenResult GenerateAccessToken(ApplicationUser user, IEnumerable<string> roles);
 }
 
 public class JwtTokenService(IOptions<JwtOptions> jwtOptions) : ITokenService
 {
     private readonly JwtOptions _jwtOptions = jwtOptions.Value;
 
-    public string GenerateAccessToken(ApplicationUser user, IEnumerable<string> roles)
+    public AccessTokenResult GenerateAccessToken(ApplicationUser user, IEnumerable<string> roles)
     {
         if (string.IsNullOrWhiteSpace(user.SecurityStamp))
         {
@@ -64,6 +66,6 @@ public class JwtTokenService(IOptions<JwtOptions> jwtOptions) : ITokenService
 
         var tokenHandler = new JwtSecurityTokenHandler();
         var token = tokenHandler.CreateToken(tokenDescriptor);
-        return tokenHandler.WriteToken(token);
+        return new AccessTokenResult(tokenHandler.WriteToken(token), token.ValidTo);
     }
 }
